@@ -24,13 +24,19 @@ export function createSessionToken(claims: Omit<SessionClaims, "exp">) {
 
 export function verifySessionToken(token: string | null | undefined) {
   if (!token) return null;
-  const [encodedPayload, signature] = token.split(".");
-  if (!encodedPayload || !signature) return null;
+  const secret = process.env.SESSION_SECRET;
+  if (!secret || secret.length < 32 || token.length > 4096) return null;
+  const [encodedPayload, signature, extra] = token.split(".");
+  if (!encodedPayload || !signature || extra !== undefined) return null;
   const expected = sign(encodedPayload);
   if (!safeEqual(signature, expected)) return null;
-  const claims = JSON.parse(base64UrlDecode(encodedPayload)) as SessionClaims;
-  if (!claims.exp || claims.exp < Math.floor(Date.now() / 1000)) return null;
-  return claims;
+  try {
+    const claims = JSON.parse(base64UrlDecode(encodedPayload)) as SessionClaims;
+    if (!claims || !Number.isSafeInteger(claims.exp) || claims.exp <= Math.floor(Date.now() / 1000)) return null;
+    return claims;
+  } catch {
+    return null;
+  }
 }
 
 function sign(value: string) {
@@ -38,7 +44,9 @@ function sign(value: string) {
 }
 
 function getSecret() {
-  return process.env.SESSION_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || "local-development-session-secret";
+  const secret = process.env.SESSION_SECRET;
+  if (!secret || secret.length < 32) throw new Error("Session service is not configured.");
+  return secret;
 }
 
 function base64UrlEncode(value: string) {

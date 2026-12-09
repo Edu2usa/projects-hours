@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+import { adminDenial, PRIVATE_HEADERS } from "../../../../lib/request-access";
 import ExcelJS from "exceljs";
 import { currentPayrollPeriod, formatDisplayDate, isInPeriod, resolvePeriodParam } from "../../../../lib/payroll";
 import { loadServerAppState } from "../../../../lib/server-state";
 import type { Account, Employee, Service } from "../../../../lib/types";
 
 export async function GET(request: NextRequest) {
+  const denial = adminDenial(request);
+  if (denial) return denial;
   const { state } = await loadServerAppState();
   const { accounts, employees, services } = state;
   const period = resolvePeriodParam(request.nextUrl.searchParams.get("period"));
@@ -98,6 +101,7 @@ export async function GET(request: NextRequest) {
   const buffer = await workbook.xlsx.writeBuffer();
   return new NextResponse(new Uint8Array(buffer), {
     headers: {
+      ...PRIVATE_HEADERS,
       "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       "content-disposition": `attachment; filename=preferred-maintenance-payroll-${fileSuffix}.xlsx`
     }

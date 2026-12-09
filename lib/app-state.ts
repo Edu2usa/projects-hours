@@ -8,8 +8,8 @@ export type AppState = {
   entries: JobEntry[];
 };
 
-export async function loadRemoteAppState() {
-  const response = await fetch(`/api/app-state?ts=${Date.now()}`, { cache: "no-store" });
+export async function loadRemoteAppState(token: string) {
+  const response = await fetch(`/api/app-state?ts=${Date.now()}`, { cache: "no-store", headers: { authorization: "Bearer " + token } });
   if (!response.ok) return null;
   const payload = await response.json() as { configured?: boolean; state?: AppState };
   return payload.configured && payload.state ? payload.state : null;

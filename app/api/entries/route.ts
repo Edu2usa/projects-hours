@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { stateForSession } from "../../../lib/request-access";
 import { verifySessionToken } from "../../../lib/auth-token";
 import { jobEntrySchema, describeZodError } from "../../../lib/app-state-schema";
 import { loadServerAppState, saveServerEntry } from "../../../lib/server-state";
@@ -42,12 +43,12 @@ export async function POST(request: NextRequest) {
           console.error("Telegram entry alert failed");
         }
       }
-      return NextResponse.json({ ...result, ok: result.configured, state: nextState });
+      return NextResponse.json({ ...result, ok: result.configured, state: stateForSession(nextState, claims) });
     }
 
     return NextResponse.json({ ok: false, error: "Server was busy saving entries. Try again." }, { status: 503 });
-  } catch (error) {
-    return NextResponse.json({ ok: false, error: errorMessage(error) }, { status: 500 });
+  } catch {
+    return NextResponse.json({ ok: false, error: "The server could not confirm the save. Check Recent before retrying." }, { status: 503, headers: { "cache-control": "no-store" } });
   }
 }
 
@@ -84,9 +85,4 @@ function isExactDuplicate(entries: JobEntry[], entry: JobEntry) {
       )
     );
   });
-}
-
-function errorMessage(error: unknown) {
-  if (error instanceof Error) return error.message;
-  return String(error);
 }

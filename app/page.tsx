@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CalendarRange, Check, LogOut, Send, ShieldCheck, Users } from "lucide-react";
 import { accounts as seedAccounts, demoEntries, employees as seedEmployees, services as seedServices } from "../lib/demo-data";
 import { copy, languages } from "../lib/i18n";
-import { clearDraft, clearSession, loadAccounts, loadDraft, loadEmployees, loadEntries, loadServices, loadSession, saveAccounts, saveDraft, saveEmployees, saveEntries, saveServices, saveSession } from "../lib/storage";
+import { clearDraft, clearSession, loadDraft, loadSession, saveDraft, saveOfflineEntry, saveSession } from "../lib/storage";
 import { isSessionTokenExpired, loadRemoteAppState, saveRemoteAppState, saveRemoteEntry } from "../lib/app-state";
 import { currentPayrollPeriod, isInPeriod } from "../lib/payroll";
 import type { Account, Employee, JobEntry, Language, Service, Session } from "../lib/types";
@@ -31,10 +31,7 @@ export default function Home() {
   const [online, setOnline] = useState(true);
 
   useEffect(() => {
-    setEntries(loadEntries(demoEntries));
-    setAccountList(loadAccounts(seedAccounts));
-    setEmployeeList(loadEmployees(seedEmployees));
-    setServiceList(loadServices(seedServices));
+
     const savedSession = loadSession();
     const savedDraft = loadDraft<Draft>();
     if (savedSession?.token && !isSessionTokenExpired(savedSession.token)) {
@@ -67,8 +64,9 @@ export default function Home() {
   );
 
   useEffect(() => {
+    if (!session?.token) return;
     let mounted = true;
-    loadRemoteAppState()
+    loadRemoteAppState(session.token)
       .then((remoteState) => {
         if (!mounted || !remoteState) return;
         applyRemoteState(remoteState);
@@ -77,17 +75,14 @@ export default function Home() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [session?.token]);
 
   function applyRemoteState(remoteState: { accounts: Account[]; employees: Employee[]; services: Service[]; entries: JobEntry[] }) {
     setAccountList(remoteState.accounts);
     setEmployeeList(remoteState.employees);
     setServiceList(remoteState.services);
     setEntries(remoteState.entries);
-    saveAccounts(remoteState.accounts);
-    saveEmployees(remoteState.employees);
-    saveServices(remoteState.services);
-    saveEntries(remoteState.entries);
+
   }
 
   async function persistAppState(nextState: Partial<{ accounts: Account[]; employees: Employee[]; services: Service[]; entries: JobEntry[] }>) {
@@ -119,7 +114,12 @@ export default function Home() {
   }
 
   function signOut() {
+    void fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
     clearSession();
+    setEntries([]);
+    setAccountList(seedAccounts);
+    setEmployeeList(seedEmployees);
+    setServiceList(seedServices);
     setSession(null);
     setScreen("quick");
   }
@@ -131,7 +131,6 @@ export default function Home() {
 
     if (result.ok && result.state) {
       setEntries(result.state.entries);
-      saveEntries(result.state.entries);
       clearDraft();
       setDraft(createEmptyDraft());
       setSubmitNotice({ type: "success", text: summary });
@@ -142,7 +141,7 @@ export default function Home() {
       // Offline: keep the entry locally so it is not lost, same as before.
       const next = [entry, ...entries];
       setEntries(next);
-      saveEntries(next);
+      saveOfflineEntry(session?.employeeId, entry);
       clearDraft();
       setDraft(createEmptyDraft());
       setSubmitNotice({ type: "success", text: `${summary} (${t.offlineDraftSaved})` });
@@ -249,13 +248,13 @@ export default function Home() {
         {screen === "admin" && currentEmployee?.role === "admin" && (
           <AdminDashboard
             entries={entries}
-            setEntries={(next) => { setEntries(next); saveEntries(next); persistAppState({ entries: next }); }}
+            setEntries={(next) => { setEntries(next); persistAppState({ entries: next }); }}
             accounts={accountList}
-            setAccounts={(next) => { setAccountList(next); saveAccounts(next); persistAppState({ accounts: next }); }}
+            setAccounts={(next) => { setAccountList(next); persistAppState({ accounts: next }); }}
             employees={employeeList}
-            setEmployees={(next) => { setEmployeeList(next); saveEmployees(next); persistAppState({ employees: next }); }}
+            setEmployees={(next) => { setEmployeeList(next); persistAppState({ employees: next }); }}
             services={serviceList}
-            setServices={(next) => { setServiceList(next); saveServices(next); persistAppState({ services: next }); }}
+            setServices={(next) => { setServiceList(next); persistAppState({ services: next }); }}
             totals={totals}
             payrollPeriod={payrollPeriod}
             flaggedEntries={flaggedEntries}
@@ -267,19 +266,19 @@ export default function Home() {
               const nextEntries = nextState.entries ?? entries;
               if (nextState.accounts) {
                 setAccountList(nextAccounts);
-                saveAccounts(nextAccounts);
+
               }
               if (nextState.employees) {
                 setEmployeeList(nextEmployees);
-                saveEmployees(nextEmployees);
+
               }
               if (nextState.services) {
                 setServiceList(nextServices);
-                saveServices(nextServices);
+
               }
               if (nextState.entries) {
                 setEntries(nextEntries);
-                saveEntries(nextEntries);
+
               }
               const remoteState = await saveRemoteAppState({
                 version: 2,

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { SESSION_COOKIE, PRIVATE_HEADERS } from "../../../../lib/request-access";
 import { createSessionToken } from "../../../../lib/auth-token";
 import { loadEmployeeCredentials, verifyPin } from "../../../../lib/credentials";
 import { loadServerAppState } from "../../../../lib/server-state";
@@ -33,7 +34,9 @@ export async function POST(request: NextRequest) {
       })
     };
 
-    return NextResponse.json({ ok: true, session });
+    const response = NextResponse.json({ ok: true, session }, { headers: PRIVATE_HEADERS });
+    response.cookies.set(SESSION_COOKIE, session.token, { httpOnly: true, sameSite: "strict", secure: process.env.CREW_INSECURE_LOOPBACK_COOKIE !== "true", path: "/", maxAge: 604800 });
+    return response;
   } catch (error) {
     return NextResponse.json({ ok: false, error: errorMessage(error) }, { status: 500 });
   }

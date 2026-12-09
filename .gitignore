@@ -6,3 +6,13 @@ node_modules
 dist
 coverage
 *.tsbuildinfo
+
+# Prometheus cutover: never commit local snapshots, logs, fixtures or secrets
+crew-dec9-isolated-preview.json
+crew-preview-deployment.manifest
+*.log
+*.pid
+.env*
+!.env.example
+fixture-creds.json
+gateway-secret

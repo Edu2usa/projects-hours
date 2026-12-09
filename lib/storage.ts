@@ -74,3 +74,11 @@ export function saveSession(session: Session) {
 export function clearSession() {
   window.localStorage.removeItem(sessionKey);
 }
+
+export function saveOfflineEntry(employeeId: string | undefined, entry: JobEntry) {
+  if (!employeeId) return;
+  const key = "pm-hours.offline." + encodeURIComponent(employeeId);
+  const raw = window.localStorage.getItem(key);
+  const prior = raw ? JSON.parse(raw) as JobEntry[] : [];
+  window.localStorage.setItem(key, JSON.stringify([entry, ...prior]));
+}

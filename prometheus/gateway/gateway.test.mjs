@@ -1,0 +1,32 @@
+// Checks the gateway signature format matches the Vercel proxy signer, plus replay/stale/allowlist denial.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createHmac, randomBytes } from "node:crypto";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import http from "node:http";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const secret = randomBytes(40).toString("base64url");
+const dir = mkdtempSync(join(tmpdir(), "gw-"));
+const secretFile = join(dir, "s"); writeFileSync(secretFile, secret, { mode: 0o600 });
+const UP = 18958, GW = 18970;
+const upstream = http.createServer((req, res) => { res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ path: req.url, leaked: ["x-crew-sig", "x-crew-ts", "x-crew-nonce"].filter(h => req.headers[h]) })); }).listen(UP, "127.0.0.1");
+const gw = spawn(process.execPath, [join(here, "gateway.mjs")], { env: { ...process.env, GW_PORT: String(GW), GW_UPSTREAM_PORT: String(UP), GW_SECRET_FILE: secretFile }, stdio: "ignore" });
+await new Promise(r => setTimeout(r, 800));
+const base = "http://127.0.0.1:" + GW;
+const sign = (m, p, ts = Math.floor(Date.now() / 1000)) => { const n = randomBytes(16).toString("base64url"); return { "x-crew-ts": String(ts), "x-crew-nonce": n, "x-crew-sig": createHmac("sha256", secret).update(ts + "\n" + n + "\n" + m + "\n" + p).digest("base64url") }; };
+const results = [];
+const check = async (name, fn) => { try { await fn(); results.push("PASS " + name); } catch (e) { results.push("FAIL " + name + ": " + e.message); } };
+await check("unsigned -> 404", async () => assert.equal((await fetch(base + "/api/app-state")).status, 404));
+await check("signed app path -> 200", async () => assert.equal((await fetch(base + "/api/app-state", { headers: sign("GET", "/api/app-state") })).status, 200));
+await check("signature headers stripped before app", async () => { const b = await (await fetch(base + "/api/entries", { method: "POST", headers: sign("POST", "/api/entries") })).json(); assert.deepEqual(b.leaked, []); });
+await check("stale signature -> 404", async () => assert.equal((await fetch(base + "/", { headers: sign("GET", "/", Math.floor(Date.now() / 1000) - 600) })).status, 404));
+await check("replayed signature -> 404", async () => { const h = sign("GET", "/"); await fetch(base + "/", { headers: h }); assert.equal((await fetch(base + "/", { headers: h })).status, 404); });
+await check("signed /rest/v1 -> 404", async () => assert.equal((await fetch(base + "/rest/v1/settings", { headers: sign("GET", "/rest/v1/settings") })).status, 404));
+await check("signed cron path -> 404 (no remote cron trigger)", async () => assert.equal((await fetch(base + "/api/cron/entry-emails", { headers: sign("GET", "/api/cron/entry-emails") })).status, 404));
+console.log(results.join("\n"));
+gw.kill(); upstream.close();
+process.exit(results.some(r => r.startsWith("FAIL")) ? 1 : 0);

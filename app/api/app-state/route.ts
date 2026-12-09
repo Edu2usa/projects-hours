@@ -1,16 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verifySessionToken } from "../../../lib/auth-token";
+import { requestClaims, PRIVATE_HEADERS, stateForSession } from "../../../lib/request-access";
 import { appStateSchema, describeZodError } from "../../../lib/app-state-schema";
 import { loadServerAppState, saveServerAppState } from "../../../lib/server-state";
 import type { AppState } from "../../../lib/app-state";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
-    return NextResponse.json(await loadServerAppState(), {
-      headers: {
-        "cache-control": "no-store, max-age=0"
-      }
-    });
+    const claims = requestClaims(request);
+    if (!claims) return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401, headers: PRIVATE_HEADERS });
+    const result = await loadServerAppState();
+    return NextResponse.json({ ...result, state: stateForSession(result.state, claims) }, { headers: PRIVATE_HEADERS });
   } catch (error) {
     return NextResponse.json({ configured: true, error: errorMessage(error) }, { status: 500 });
   }
@@ -18,8 +17,7 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-    const claims = verifySessionToken(token);
+    const claims = requestClaims(request);
     if (!claims) return NextResponse.json({ configured: true, error: "Unauthorized" }, { status: 401 });
     if (!claims.admin) return NextResponse.json({ configured: true, error: "Admin required" }, { status: 403 });
     const parsed = appStateSchema.safeParse(await request.json());

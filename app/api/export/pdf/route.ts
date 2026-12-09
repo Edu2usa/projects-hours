@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+import { adminDenial, PRIVATE_HEADERS } from "../../../../lib/request-access";
 import { jsPDF } from "jspdf";
 import { formatDisplayDate, isInPeriod, resolvePeriodParam } from "../../../../lib/payroll";
 import { loadServerAppState } from "../../../../lib/server-state";
 import type { Account, Service } from "../../../../lib/types";
 
 export async function GET(request: NextRequest) {
+  const denial = adminDenial(request);
+  if (denial) return denial;
   const { state } = await loadServerAppState();
   const { accounts, employees, services } = state;
   const period = resolvePeriodParam(request.nextUrl.searchParams.get("period"));
@@ -53,6 +56,7 @@ export async function GET(request: NextRequest) {
   const buffer = Buffer.from(doc.output("arraybuffer"));
   return new NextResponse(buffer, {
     headers: {
+      ...PRIVATE_HEADERS,
       "content-type": "application/pdf",
       "content-disposition": `attachment; filename=preferred-maintenance-payroll-${period ? `${period.start}_to_${period.end}` : "all-history"}.pdf`
     }

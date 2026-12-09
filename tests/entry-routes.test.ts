@@ -90,7 +90,7 @@ test("save failure has no Telegram and returns no provider/database secrets", as
     return json({ message: "PRIVATE_DATABASE_ERROR", code: "PGRST202" }, 404);
   };
   try {
-    const result = await submitEntry(request()); assert.equal(result.status, 500);
+    const result = await submitEntry(request()); assert.equal(result.status, 503);
     assert.ok(!(await result.text()).includes("PRIVATE_DATABASE_ERROR"));
   } finally { global.fetch = originalFetch; }
 });

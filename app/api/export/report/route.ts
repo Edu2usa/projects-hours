@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { adminDenial, PRIVATE_HEADERS } from "../../../../lib/request-access";
 import { formatDisplayDate, isInPeriod, resolvePeriodParam, type PayrollPeriod } from "../../../../lib/payroll";
 import { loadServerAppState } from "../../../../lib/server-state";
 import type { Account, Employee, JobEntry, Service, WorkerLine } from "../../../../lib/types";
@@ -9,6 +10,8 @@ type ReportLine = {
 };
 
 export async function GET(request: NextRequest) {
+  const denial = adminDenial(request);
+  if (denial) return denial;
   const { state } = await loadServerAppState();
   const { accounts, employees, services } = state;
   const period = resolvePeriodParam(request.nextUrl.searchParams.get("period"));
@@ -33,6 +36,7 @@ export async function GET(request: NextRequest) {
 
   return new NextResponse(html, {
     headers: {
+      ...PRIVATE_HEADERS,
       "content-type": "text/html; charset=utf-8",
       "content-disposition": `inline; filename=preferred-maintenance-payroll-report-${range.file}.html`
     }
