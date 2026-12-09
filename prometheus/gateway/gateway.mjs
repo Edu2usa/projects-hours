@@ -8,7 +8,7 @@ const UP_PORT = Number(process.env.GW_UPSTREAM_PORT || 18758);
 const secret = readFileSync(process.env.GW_SECRET_FILE, 'utf8').trim();
 if (secret.length < 32) throw new Error('gateway secret too short');
 const WINDOW = 120; // seconds
-const allow = [/^\/$/, /^\/_next\//, /^\/(manifest\.webmanifest|manifest\.json|favicon\.ico|icon[\w.-]*|apple-touch-icon[\w.-]*|sw\.js|robots\.txt)$/, /^\/api\/auth\/(login|logout)$/, /^\/api\/app-state$/, /^\/api\/entries$/, /^\/api\/export\/(excel|pdf|report)$/, /^\/api\/notify$/];
+const allow = [/^\/$/, /^\/_next\//, /^\/(manifest\.webmanifest|manifest\.json|favicon\.ico|icon[\w.-]*|apple-touch-icon[\w.-]*|sw\.js|robots\.txt|pm-icon-\d+\.png|preferred-maintenance-logo\.png)$/, /^\/api\/auth\/(login|logout)$/, /^\/api\/app-state$/, /^\/api\/entries$/, /^\/api\/export\/(excel|pdf|report)$/, /^\/api\/notify$/];
 const seen = new Map(); // signature -> expiry (replay guard)
 const fails = new Map(); // username -> [timestamps]
 const stats = { ok: 0, denied: 0, throttled: 0 };

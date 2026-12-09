@@ -1,15 +1,19 @@
 {
-  "framework": "nextjs",
-  "installCommand": "npm install",
-  "buildCommand": "npm run build",
-  "crons": [
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "",
+  "buildCommand": "",
+  "outputDirectory": "prometheus/proxy/static",
+  "functions": {
+    "api/proxy.js": {
+      "maxDuration": 30,
+      "memory": 256
+    }
+  },
+  "rewrites": [
     {
-      "path": "/api/cron/weekly-report",
-      "schedule": "0 12 * * 1"
-    },
-    {
-      "path": "/api/cron/entry-emails",
-      "schedule": "*/10 * * * *"
+      "source": "/(.*)",
+      "destination": "/api/proxy"
     }
   ]
 }

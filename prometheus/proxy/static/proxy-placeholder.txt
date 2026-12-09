@@ -1,0 +1,1 @@
+Placeholder so the static output folder exists. Every real path is proxied to Prometheus (see api/proxy.js).
