@@ -12,12 +12,15 @@ export type EmailClaim = {
 };
 export type DeliveryOutcome = { outcome: "sent" | "retry" | "needs_review"; errorCode?: string; providerId?: string };
 export type RelayConfig = { url: string; secret: string };
+const PROMETHEUS_RELAY_URL = "http://127.0.0.1:18772/send";
 
 export function relayConfig(): RelayConfig | null {
   const url = process.env.GMAIL_RELAY_URL;
   const secret = process.env.GMAIL_RELAY_SECRET;
-  // No query, fragments, embedded credentials, alternate host, port, or protocol.
-  if (!url || !/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url) || !secret || secret.length < 32) return null;
+  // No query, fragments, embedded credentials, alternate host, port, or protocol, except the one
+  // exact loopback address of the Prometheus relay (prometheus/relay/relay.mjs).
+  const allowedUrl = !!url && (/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url) || url === PROMETHEUS_RELAY_URL);
+  if (!url || !allowedUrl || !secret || secret.length < 32) return null;
   return { url, secret };
 }
 
