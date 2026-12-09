@@ -111,23 +111,36 @@ async function writeState(
   expectedRevision?: string | null
 ): Promise<SaveResult | null> {
   if (expectedRevision) {
+    // Count the affected rows instead of asking for the row back: return=representation needs
+    // SELECT on every column, which the least-privilege Prometheus role does not have.
     const result = await supabase
       .from("settings")
-      .update({ [column]: state, updated_at: nextRevision })
+      .update({ [column]: state, updated_at: nextRevision }, { count: "exact" })
       .eq("key", stateKey)
-      .eq("updated_at", expectedRevision)
-      .select("key");
+      .eq("updated_at", expectedRevision);
     if (isIncompleteSettingsSchemaError(result.error)) return null;
     if (result.error) throw result.error;
-    if (!result.data || result.data.length === 0) return { configured: true, conflict: true };
+    if (!result.count) return { configured: true, conflict: true };
     return { configured: true, revision: nextRevision };
   }
 
-  const result = await supabase
+  // Update the existing row first. A PostgREST upsert would also SET "key" on conflict, which
+  // needs UPDATE on that column, and return=representation needs SELECT on every column. The
+  // least-privilege Prometheus role (crew_hours_app) has neither, so admin saves failed with 42501.
+  const updated = await supabase
     .from("settings")
-    .upsert({ key: stateKey, [column]: state, updated_at: nextRevision }, { onConflict: "key" });
-  if (isIncompleteSettingsSchemaError(result.error)) return null;
-  if (result.error) throw result.error;
+    .update({ [column]: state, updated_at: nextRevision }, { count: "exact" })
+    .eq("key", stateKey);
+  if (isIncompleteSettingsSchemaError(updated.error)) return null;
+  if (updated.error) throw updated.error;
+  if (updated.count) return { configured: true, revision: nextRevision };
+
+  // No row yet (fresh database): create it.
+  const inserted = await supabase
+    .from("settings")
+    .insert({ key: stateKey, [column]: state, updated_at: nextRevision });
+  if (isIncompleteSettingsSchemaError(inserted.error)) return null;
+  if (inserted.error) throw inserted.error;
   return { configured: true, revision: nextRevision };
 }
 
